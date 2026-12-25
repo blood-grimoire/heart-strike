@@ -1,0 +1,126 @@
+namespace heart_strike
+
+// Heart Strike — the cleaving kernel, written in Blood, of the blood-grimoire house.
+// Blood Strike strikes one stream. Heart Strike strikes two at once: paired
+// records, cleaved in a single pass — both columns' checksums, where they
+// agree, where they part, and by how much. The natural work: comparing two
+// versions of a dataset, two feeds that should match, a ledger and its copy.
+//
+// It carries the same fold/mix heart as Blood Strike (each chapter in the book
+// is a standalone repo, so the kernel travels with the spell), declares no
+// services, and ships as Blood functions, a C ABI library (heart_cleave /
+// heart_gap), and a Stdio CLI.
+//
+// Input lines: "a,b" (two integers). Output:
+//   HEART pairs=N equal=E a_wins=X b_wins=Y divergence=D bad=K
+//         checksum_a=A checksum_b=B cleave=C
+// The cleave checksum folds mix(a)^mix(b) per pair: identical pairs fold a
+// zero — agreement literally cancels out — and any parting rings loud.
+
+pub const FOLD_BASIS: u64 = 14695981039346656037
+pub const FOLD_PRIME: u64 = 1099511628211
+
+@overflow(wrap)
+pub fn fold64(acc: u64, x: u64) -> u64 {
+    (acc ^ x) * FOLD_PRIME
+}
+
+@overflow(wrap)
+pub fn mix64(x: u64) -> u64 {
+    let z = x
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9
+    z = (z ^ (z >> 27)) * 0x94d049bb133111eb
+    z ^ (z >> 31)
+}
+
+// The cleave of one pair: 0 when the pair agrees, loud when it parts.
+pub fn cleave_pair(a: i64, b: i64) -> u64 {
+    mix64(a.to_u64()) ^ mix64(b.to_u64())
+}
+
+@overflow(wrap)
+pub fn gap64(a: i64, b: i64) -> u64 {
+    if a >= b { (a - b).to_u64() } else { (b - a).to_u64() }
+}
+
+@export("heart_cleave")
+pub fn heart_cleave(a: i64, b: i64) -> u64 {
+    cleave_pair(a, b)
+}
+
+@export("heart_gap")
+pub fn heart_gap(a: i64, b: i64) -> u64 {
+    gap64(a, b)
+}
+
+@overflow(wrap)
+pub fn strike_pairs(input: str) -> str {
+    let lines = input.lines()
+    let pairs: u64 = 0
+    let equal: u64 = 0
+    let a_wins: u64 = 0
+    let b_wins: u64 = 0
+    let bad: u64 = 0
+    let divergence: u64 = 0
+    let ca = FOLD_BASIS
+    let cb = FOLD_BASIS
+    let cl = FOLD_BASIS
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i].trim()
+        if line.len() > 0 {
+            let comma = line.find(",") ?? line.len()
+            if comma >= line.len() {
+                bad = bad + 1
+            } else {
+                let a = std.text.parse_i64(line[0..comma].trim()) ?? 0
+                let b = std.text.parse_i64(line[comma + 1..line.len()].trim()) ?? 0
+                pairs = pairs + 1
+                if a == b { equal = equal + 1 }
+                if a > b { a_wins = a_wins + 1 }
+                if b > a { b_wins = b_wins + 1 }
+                divergence = divergence + gap64(a, b)
+                ca = fold64(ca, a.to_u64())
+                cb = fold64(cb, b.to_u64())
+                cl = fold64(cl, cleave_pair(a, b))
+            }
+        }
+        i = i + 1
+    }
+    "HEART pairs=${pairs} equal=${equal} a_wins=${a_wins} b_wins=${b_wins} divergence=${divergence} bad=${bad} checksum_a=${ca} checksum_b=${cb} cleave=${cl}"
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str() ?? ""
+        std.sys.Stdio.write_out(strike_pairs(input))?
+        std.sys.Stdio.write_out("\n")?
+        0
+    }
+}
+
+test "agreement cancels, parting rings" {
+    assert cleave_pair(5, 5) == 0
+    assert cleave_pair(5, 7) == 11822319689431554760
+    assert heart_cleave(5, 5) == 0
+    assert gap64(-3, 10) == 13
+    assert heart_gap(10, -3) == 13
+}
+
+test "one pass cleaves both columns" {
+    let out = strike_pairs("5,5\n-3,10\n7,2\n")
+    assert out.contains("pairs=3")
+    assert out.contains("equal=1")
+    assert out.contains("a_wins=1")
+    assert out.contains("b_wins=1")
+    assert out.contains("divergence=18")
+    assert out.contains("checksum_a=5906501593140827200")
+    assert out.contains("checksum_b=12546928610778550932")
+    assert out.contains("cleave=12431072908907739727")
+}
+
+test "malformed lines are counted, never struck" {
+    let out = strike_pairs("1,2\nnocomma\n3,3\n")
+    assert out.contains("pairs=2")
+    assert out.contains("bad=1")
+}

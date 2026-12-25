@@ -1,0 +1,6 @@
+Package {
+    name: "heart-strike"
+    version: "0.1.0"
+    entry: "heart_strike.main"
+    ffi: Ffi { symbols: ["heart_cleave", "heart_gap"] }
+}
