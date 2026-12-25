@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" alt="Heart Strike" width="280"></p>
+
 # Heart Strike
 
 **Status:** PROPOSED — named and mapped
