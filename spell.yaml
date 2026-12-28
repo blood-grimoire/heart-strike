@@ -1,0 +1,26 @@
+name: heart-strike
+version: 0.1.0
+status: cast
+purpose: The cleaving kernel — strike two paired streams at once: both columns' checksums, where they agree, where they part, and by how much.
+capabilities: []
+prohibited:
+  - network
+  - filesystem
+  - environment
+  - signing
+  - transaction_submission
+deterministic: true
+inputs:
+  stdin: paired records, one pair per line as a,b (the CLI surface)
+outputs:
+  stdout: "one line — HEART pairs=<n> equal=<e> a_wins=<x> b_wins=<y> divergence=<d> bad=<m> checksum_a=<fa> checksum_b=<fb> cleave=<c>"
+  exit_code: 0
+limits:
+  input_bytes: 1048576
+  execution_ms: 1000
+verification:
+  unit_tests: { required: true, result: "pass, 3 of 3 (agreement cancels, parting rings; one pass cleaves both columns; malformed lines counted, never struck)" }
+  negative_tests: { required: true, result: "pass, a line with no comma is counted as bad and never struck" }
+  property_tests: { required: true, result: "pass, 1,000 random cleave+gap pairs through the shared library agreed with Python at the cast" }
+  independent_implementation: { required: true, result: "pass, an independent Python implementation matched every CLI field exactly at the cast (1M pairs)" }
+  independent_review: { required: true, result: pending }
